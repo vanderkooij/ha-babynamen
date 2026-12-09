@@ -47,7 +47,8 @@
   .card.terug { border: 3px solid var(--goud); }
   .card .kop { position: absolute; top: 22px; color: var(--goud); font-weight: 700; font-size: 15px; }
   .leeg { text-align: center; color: var(--muted); padding: 60px 20px; font-size: 16px; line-height: 1.5; }
-  .knoppen { display: flex; justify-content: center; align-items: center; gap: 22px; padding: 18px 0 22px; }
+  .knoppen { display: flex; justify-content: center; align-items: flex-start; gap: 18px; padding: 16px 0 18px; }
+  .knop { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
   .rond { border: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow); display: grid; place-items: center; }
   .rond.groot { width: 72px; height: 72px; font-size: 30px; }
   .rond.klein { width: 50px; height: 50px; font-size: 20px; color: var(--muted); }
@@ -100,10 +101,10 @@
     <div class="status" id="status">Laden...</div>
     <div id="stack"></div>
     <div class="knoppen">
-      <button class="rond klein" id="undo" title="Terug">↶</button>
-      <button class="rond groot" id="nee" title="Nee">✕</button>
-      <button class="rond groot" id="ja" title="Ja">♥</button>
-      <button class="rond klein" id="skip" title="Later">⤼</button>
+      <div class="knop" style="margin-top:11px"><button class="rond klein" id="undo">↶</button>vorige</div>
+      <div class="knop"><button class="rond groot" id="nee">✕</button>nee</div>
+      <div class="knop"><button class="rond groot" id="ja">♥</button>ja</div>
+      <div class="knop" style="margin-top:11px"><button class="rond klein" id="skip">⤼</button>later</div>
     </div>
   </section>
 
@@ -275,9 +276,7 @@ function render() {
     if (deck[0]) st.appendChild(kaart(deck[0], true));
     const top = kaart(current, false); st.appendChild(top); drag(top);
   }
-  const totaal = S.names.length, ik = Object.keys(S.votes).length;
-  const ander = S.anderen.map(a => `${a.naam}: ${a.gedaan}`).join(", ");
-  $("#status").textContent = `Jij: ${ik} van ${totaal} gedaan` + (ander ? ` · ${ander}` : "") + ` · nog ${deck.length + (current && !current.terug ? 1 : 0)} in filter`;
+  $("#status").textContent = vandaag() ? `Vandaag ${vandaag()} namen bekeken` : "Rechts is ja, links is nee";
   $("#mcount").textContent = S.matches.length;
 }
 
@@ -316,9 +315,14 @@ async function kies(v) {
       else if (confirm(`${item.naam} uit jullie matches halen? Dan zet je hem op nee.`)) { await stem(item.naam, -1); }
       return;
     }
-    geschiedenis.push(item.naam);
+    geschiedenis.push(item.naam); vandaag(1);
     await stem(item.naam, v);
   } catch (e) { toast("Opslaan mislukt: " + e.message); }
+}
+function vandaag(plus) {
+  const k = "bn_dag_" + new Date().toISOString().slice(0, 10);
+  let n = 0; try { n = +(localStorage.getItem(k) || 0) + (plus || 0); if (plus) localStorage.setItem(k, n); } catch (e) {}
+  return n;
 }
 async function stem(naam, v) {
   if (v) S.votes[naam] = v; else delete S.votes[naam];
