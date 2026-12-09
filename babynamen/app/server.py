@@ -16,6 +16,11 @@ APP = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.environ.get("DB_PATH", "/data/babynamen.db")
 PORT = int(os.environ.get("PORT", "8099"))
 SUPERVISOR_TOKEN = os.environ.get("SUPERVISOR_TOKEN")
+if not SUPERVISOR_TOKEN:  # s6-overlay bewaart de omgeving hier
+    try:
+        SUPERVISOR_TOKEN = open("/run/s6/container_environment/SUPERVISOR_TOKEN").read().strip()
+    except OSError:
+        pass
 ALLOWED_IPS = {"172.30.32.2", "127.0.0.1"}  # Ingress-proxy van HA (+ lokaal testen)
 DEV = os.environ.get("DEV") == "1"
 
@@ -191,6 +196,6 @@ class H(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Babynamen draait op poort {PORT}", flush=True)
+    print(f"Babynamen draait op poort {PORT}, HA-koppeling: {'ja' if SUPERVISOR_TOKEN else 'nee'}", flush=True)
     threading.Thread(target=push_ha, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
