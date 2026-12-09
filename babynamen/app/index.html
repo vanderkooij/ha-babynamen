@@ -61,6 +61,7 @@
   .rij .h { color: var(--nee); font-size: 15px; min-width: 42px; text-align: right; }
   .rij button { border: 0; background: transparent; color: var(--muted); font-size: 18px; padding: 4px 6px; }
   .rij .nr { color: var(--goud); font-weight: 700; width: 22px; }
+  .rij button.btn { background: var(--ja); color: #fff; border-radius: 10px; font-weight: 600; }
   h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 20px 4px 8px; }
   .blok { background: var(--card); border-radius: 16px; padding: 14px 16px; margin-bottom: 8px; }
   .seg { display: flex; background: var(--line); border-radius: 12px; padding: 3px; }
@@ -143,13 +144,13 @@
       <div class="blok">
         <label class="chk"><span>Slim sorteren<small>leert van jouw swipes welke klank, lengte en soort je leuk vindt, en schuift lijkende namen naar voren. Om en om krijg je een naam die de ander al zag en een nieuwe naam</small></span><input type="checkbox" id="f-slim"></label>
         <label class="chk"><span>Uitdunnen<small>na 100 swipes worden de 40% nieuwe namen die het minst op jouw ja's lijken overgeslagen; namen die de ander al zag blijven altijd</small></span><input type="checkbox" id="f-dunnen"></label>
-        <label class="chk"><span>Matches tussendoor terug<small>ongeveer elke 8e kaart een match, om te kijken of hij blijft hangen</small></span><input type="checkbox" id="f-terug"></label>
+        <label class="chk"><span>Matches tussendoor terug<small>af en toe, gemiddeld eens per 30 kaarten, en dezelfde match hooguit eens per 3 dagen</small></span><input type="checkbox" id="f-terug"></label>
       </div>
 
       <h3>Achternaam erbij</h3>
       <div class="blok">
-        <input type="text" id="f-achter" placeholder="bijv. van der Kooij" autocomplete="off">
-        <div class="uitleg">Toont de naam voluit op de kaart. Geldt voor jullie allebei.</div>
+        <input type="text" id="f-achter" placeholder="bijv. van der Kooij, Stiksma" autocomplete="off">
+        <div class="uitleg">Als een match terugkomt, zie je hem voluit. Meerdere achternamen scheiden met een komma. Geldt voor jullie allebei.</div>
       </div>
 
       <h3>Naam toevoegen</h3>
@@ -254,16 +255,20 @@ function bouw() {
 async function ververs() {
   try {
     const r = await api("api/state");
-    S.anderGezien = r.anderGezien; S.matches = r.matches; S.anderen = r.anderen;
+    S.anderGezien = r.anderGezien; S.matches = r.matches; S.verschil = r.verschil; S.anderen = r.anderen;
     const keep = current; bouw(); if (keep) { deck = deck.filter(x => x.naam !== keep.naam); current = keep; render(); }
   } catch (e) {}
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) ververs(); });
 setInterval(ververs, 120000);
+const DRIE_DAGEN = 3 * 24 * 3600 * 1000;
 function volgendeMatch() {
   if (!F.terug || !S.matches.length) return null;
-  const m = [...S.matches].sort((a, b) => (shownMatch[a.naam] || 0) - (shownMatch[b.naam] || 0))[0];
-  return m ? { naam: m.naam, terug: true } : null;
+  const nu = Date.now();
+  const klaar = S.matches.filter(m => nu - (shownMatch[m.naam] || 0) > DRIE_DAGEN);
+  if (!klaar.length) return null;
+  const m = klaar.sort((a, b) => (shownMatch[a.naam] || 0) - (shownMatch[b.naam] || 0))[0];
+  return { naam: m.naam, terug: true };
 }
 
 // ---------- kaarten tekenen ----------
@@ -274,14 +279,14 @@ function kaart(item, under) {
   const x = S.names.find(n => n.naam === item.naam) || item;
   const el = document.createElement("div");
   el.className = "card" + (under ? " under" : "") + (item.terug ? " terug" : "");
-  const achter = (S.settings.achternaam || "").trim();
+  const achter = item.terug ? (S.settings.achternaam || "").split(",").map(a => a.trim()).filter(Boolean) : [];
   let tags = `<span class="tag ${x.g}">${gLabel[x.g] || ""}</span>`;
   if (x.tijd) tags += `<span class="tag">${tLabel[x.tijd]}</span>`;
   if (x.rang) tags += `<span class="tag">#${x.rang} in ${x.piek}</span>`;
   if (x.aantal) tags += `<span class="tag">${x.aantal.toLocaleString("nl-NL")} naamdragers</span>`;
   el.innerHTML = (item.terug ? `<div class="kop">Jullie match. Nog steeds leuk?</div>` : "") +
     `<div class="stempel ja">JA</div><div class="stempel nee">NEE</div>
-     <div class="naam">${x.naam}</div>${achter ? `<div class="vol">${x.naam} ${achter}</div>` : ""}
+     <div class="naam">${x.naam}</div>${achter.map(a => `<div class="vol">${x.naam} ${a}</div>`).join("")}
      <div class="tags">${tags}</div>`;
   return el;
 }
@@ -289,7 +294,9 @@ function render() {
   const st = $("#stack"); st.innerHTML = "";
   if (!current) {
     sinds++;
-    current = (sinds % 8 === 0 && volgendeMatch()) || deck.shift() || volgendeMatch();
+    let terug = null;
+    if (sinds >= 20 && Math.random() < 0.08) { terug = volgendeMatch(); if (terug) sinds = 0; }
+    current = terug || deck.shift() || volgendeMatch();
   }
   if (!current) {
     st.innerHTML = `<div class="leeg">Alles gezien binnen deze filters.<br>Zet in Filters meer aan, of voeg zelf een naam toe.</div>`;
@@ -348,7 +355,7 @@ function vandaag(plus) {
 async function stem(naam, v) {
   if (v) S.votes[naam] = v; else delete S.votes[naam];
   const r = await api("api/vote", { naam, vote: v });
-  S.matches = r.matches; $("#mcount").textContent = S.matches.length;
+  S.matches = r.matches; S.verschil = r.verschil; $("#mcount").textContent = S.matches.length;
   if (r.match) { $("#popn").textContent = naam; $("#pop").classList.add("on"); }
 }
 $("#ja").onclick = () => kies(1);
@@ -363,19 +370,32 @@ $("#undo").onclick = async () => {
 $("#popok").onclick = () => $("#pop").classList.remove("on");
 
 // ---------- matches ----------
+function renderTwijfel() {
+  const V = S.verschil || [];
+  if (!V.length) return "";
+  return `<h3>Een van jullie vond het leuk</h3>` + V.map(v => {
+    const ikJa = S.votes[v.naam] === 1;
+    const knop = ikJa ? "" : `<button data-ja="${v.naam}" class="btn" style="padding:6px 10px;font-size:13px">toch ja</button>`;
+    return `<div class="rij"><span class="n">${v.naam}<small style="display:block;font-size:12px;font-weight:400;color:var(--muted)">♥ ${v.ja.join(", ")} · ✕ ${v.nee.join(", ")}</small></span>${knop}</div>`;
+  }).join("") + `<div class="uitleg" style="margin:10px 4px">Zeg je hier toch ja, dan is het een match. Ben jij degene die ja zei, dan is het aan de ander.</div>`;
+}
 function renderMatches() {
   const L = $("#mlist");
-  if (!S.matches.length) { L.innerHTML = `<div class="leeg">Nog geen matches.<br>Een match ontstaat als jullie allebei ja zeggen.</div>`; return; }
+  if (!S.matches.length) { L.innerHTML = `<div class="leeg">Nog geen matches.<br>Een match ontstaat als jullie allebei ja zeggen.</div>` + renderTwijfel(); koppel(L); return; }
   L.innerHTML = `<h3>${S.matches.length} ${S.matches.length === 1 ? "match" : "matches"}, meeste hartjes bovenaan</h3>` + S.matches.map((m, i) =>
     `<div class="rij"><span class="nr">${i + 1}</span><span class="n">${m.naam}</span>
      <span class="h">${m.hartjes ? "♥ " + m.hartjes : ""}</span>
      <button data-h="${m.naam}" title="Hartje">♡</button><button data-x="${m.naam}" title="Weg">✕</button></div>`).join("") +
-    `<div class="uitleg" style="margin:10px 4px">Hartjes geven jullie samen, ook als een match tussendoor terugkomt. Zo zie je welke namen blijven hangen.</div>`;
+    `<div class="uitleg" style="margin:10px 4px">Hartjes geven jullie samen, ook als een match tussendoor terugkomt. Zo zie je welke namen blijven hangen.</div>` + renderTwijfel();
+  koppel(L);
+}
+function koppel(L) {
   L.querySelectorAll("[data-h]").forEach(b => b.onclick = async () => { const r = await api("api/heart", { naam: b.dataset.h }); S.matches = r.matches; renderMatches(); });
   L.querySelectorAll("[data-x]").forEach(b => b.onclick = async () => {
     if (!confirm(`${b.dataset.x} uit de matches halen? Dan zet je hem op nee.`)) return;
     await stem(b.dataset.x, -1); renderMatches();
   });
+  L.querySelectorAll("[data-ja]").forEach(b => b.onclick = async () => { await stem(b.dataset.ja, 1); renderMatches(); });
 }
 
 // ---------- filters ----------

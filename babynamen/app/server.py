@@ -66,6 +66,22 @@ def matches():
     return out
 
 
+def verschil():
+    """Namen waar de een ja en de ander nee op zei, met wie wat koos."""
+    rows = db.execute("""
+      SELECT v.naam, u.naam, v.vote, v.user_id FROM votes v JOIN users u ON u.id = v.user_id
+      WHERE v.naam IN (SELECT naam FROM votes GROUP BY naam
+                       HAVING SUM(vote = 1) >= 1 AND SUM(vote = -1) >= 1)
+      ORDER BY v.ts DESC""").fetchall()
+    out = {}
+    for naam, wie, vote, uid in rows:
+        e = out.setdefault(naam, {"naam": naam, "ja": [], "nee": [], "ja_ids": []})
+        e["ja" if vote == 1 else "nee"].append(wie)
+        if vote == 1:
+            e["ja_ids"].append(uid)
+    return list(out.values())
+
+
 def push_ha(new_match=None):
     """Zet sensor.babynamen_matches in HA en vuur een event bij een nieuwe match."""
     if not SUPERVISOR_TOKEN:
@@ -150,7 +166,7 @@ class H(BaseHTTPRequestHandler):
                     "SELECT DISTINCT naam FROM votes WHERE user_id != ?", (uid,)).fetchall()]
                 return self.send(200, {"ik": me, "names": all_names(), "votes": votes, "hearts": hearts,
                                        "matches": matches(), "anderen": others, "settings": settings,
-                                       "anderGezien": gezien})
+                                       "anderGezien": gezien, "verschil": verschil()})
         self.send(404, {"fout": "niet gevonden"})
 
     def do_POST(self):
@@ -173,7 +189,7 @@ class H(BaseHTTPRequestHandler):
                 after = {m["naam"] for m in matches()}
                 if naam in after and naam not in before:
                     new_match = naam
-                res = {"match": new_match is not None, "matches": matches()}
+                res = {"match": new_match is not None, "matches": matches(), "verschil": verschil()}
             elif p == "/api/heart":  # match nog een keer gezien en nog steeds leuk
                 db.execute("INSERT INTO hearts VALUES(?,?,1,?) ON CONFLICT(user_id, naam) "
                            "DO UPDATE SET n=n+1, ts=excluded.ts", (uid, b["naam"], time.time()))
