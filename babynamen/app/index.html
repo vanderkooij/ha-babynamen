@@ -100,6 +100,19 @@
   @keyframes klop { 50% { transform: scale(1.15); } }
   .card.herov { border: 3px solid var(--u); }
   .card.herov .kop { color: var(--u); }
+  /* Info over een naam (vanuit Matches) */
+  #info { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: none; align-items: flex-end; justify-content: center; z-index: 10; }
+  #info.on { display: flex; animation: in .2s ease; }
+  #info-in { position: relative; background: var(--card); width: 100%; max-width: 520px; max-height: 82%; overflow-y: auto;
+    border-radius: 24px 24px 0 0; padding: 30px 22px 34px; text-align: center; animation: omhoog .25s ease; -webkit-overflow-scrolling: touch; }
+  #info-in .naam { font-size: 46px; font-weight: 700; }
+  #info-in .vol { color: var(--muted); font-size: 16px; margin-top: 4px; }
+  #info-in .tags { margin-top: 16px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  #info-in .tekst { margin-top: 18px; font-size: 15px; line-height: 1.5; text-align: left; }
+  #info-in .bron { display: block; margin-top: 14px; font-size: 13px; color: var(--m); }
+  #info-in .sluit { position: absolute; top: 12px; right: 12px; border: 0; background: var(--line); color: var(--ink); width: 34px; height: 34px; border-radius: 50%; font-size: 15px; }
+  .rij [data-info] { cursor: pointer; }
+  @keyframes omhoog { from { transform: translateY(40px); opacity: .5; } }
   /* Match-popup (oud) */
   #pop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 10; }
   #pop.on { display: flex; animation: in .25s ease; }
@@ -191,6 +204,7 @@
 </div>
 
 
+<div id="info"><div id="info-in"></div></div>
 <div id="toast"></div>
 
 <script>
@@ -296,15 +310,39 @@ function volgendeMatch() {
 const gLabel = { m: "jongen", v: "meisje", u: "jongen of meisje" };
 const tLabel = { modern: "modern", "jaren80-00": "jaren 80 tot 00", klassiek: "klassiek", bekend: "buiten de top 100", zeldzaam: "zeldzaam", eigen: "zelf toegevoegd" };
 let current = null;
+function tagsHTML(x) {
+  let tags = `<span class="tag ${x.g}">${gLabel[x.g] || ""}</span>`;
+  if (x.tijd) tags += `<span class="tag">${tLabel[x.tijd]}</span>`;
+  if (x.rang) tags += `<span class="tag">#${x.rang} in ${x.piek}</span>`;
+  if (x.aantal) tags += `<span class="tag">${x.aantal.toLocaleString("nl-NL")} naamdragers</span>`;
+  return tags;
+}
+async function haalBetekenis(naam) {
+  if (!(naam in betekenisCache)) betekenisCache[naam] = (await api("api/verklaring?naam=" + encodeURIComponent(naam))).tekst;
+  return betekenisCache[naam];
+}
+const meertensUrl = naam => "https://nvb.meertens.knaw.nl/verklaring/naam/" + encodeURIComponent(naam);
+async function toonInfo(naam) {
+  const x = S.names.find(n => n.naam === naam) || { naam, g: "u" };
+  const achter = (S.settings.achternaam || "").split(",").map(a => a.trim()).filter(Boolean);
+  const m = S.matches.find(mm => mm.naam === naam);
+  $("#info-in").innerHTML = `<button class="sluit" aria-label="Sluiten">✕</button>
+    <div class="naam">${naam}</div>${achter.map(a => `<div class="vol">${naam} ${a}</div>`).join("")}
+    <div class="tags">${tagsHTML(x)}${m && m.hartjes ? `<span class="tag">♥ ${m.hartjes}</span>` : ""}</div>
+    <div class="tekst">Even zoeken...</div>
+    <a class="bron" href="${meertensUrl(naam)}" target="_blank" rel="noopener">Nederlandse Voornamenbank, Meertens Instituut ↗</a>`;
+  $("#info").classList.add("on");
+  $("#info-in .sluit").onclick = () => $("#info").classList.remove("on");
+  try { const t = await haalBetekenis(naam); $("#info-in .tekst").textContent = t || "Geen uitleg bekend voor deze naam."; }
+  catch (e) { $("#info-in .tekst").textContent = "Kon de betekenis nu niet ophalen."; }
+}
 function kaart(item, under) {
   const x = S.names.find(n => n.naam === item.naam) || item;
   const el = document.createElement("div");
   el.className = "card" + (under ? " under" : "") + (item.terug ? " terug" : "") + (item.heroverweeg ? " herov" : "");
   const achter = item.terug ? (S.settings.achternaam || "").split(",").map(a => a.trim()).filter(Boolean) : [];
-  let tags = `<span class="tag ${x.g}">${gLabel[x.g] || ""}</span>`;
-  if (x.tijd) tags += `<span class="tag">${tLabel[x.tijd]}</span>`;
-  if (x.rang) tags += `<span class="tag">#${x.rang} in ${x.piek}</span>`;
-  if (x.aantal) tags += `<span class="tag">${x.aantal.toLocaleString("nl-NL")} naamdragers</span>`;
+  const tags = tagsHTML(x);
+
   el.innerHTML = (item.terug ? `<div class="kop">Jullie match. Nog steeds leuk?</div>` : "") +
     (item.heroverweeg ? `<div class="kop">${item.door} vond deze leuk. Nog eens overwegen?</div>` : "") +
     `<div class="stempel ja">JA</div><div class="stempel nee">NEE</div>
@@ -364,8 +402,7 @@ async function betekenis(el) {
   if (vak.textContent) { vak.textContent = ""; el.querySelector(".tik").style.display = ""; return; }
   vak.textContent = "Even zoeken...";
   try {
-    if (!(naam in betekenisCache)) betekenisCache[naam] = (await api("api/verklaring?naam=" + encodeURIComponent(naam))).tekst;
-    const t = betekenisCache[naam] || "";
+    const t = (await haalBetekenis(naam)) || "";
     const url = "https://nvb.meertens.knaw.nl/verklaring/naam/" + encodeURIComponent(naam);
     vak.innerHTML = `<div class="tekst">${t ? t.replace(/</g, "&lt;") : "Geen uitleg bekend voor deze naam."}</div>` +
       `<a class="bron" href="${url}" target="_blank" rel="noopener">Nederlandse Voornamenbank, Meertens Instituut ↗</a>`;
@@ -451,20 +488,21 @@ function renderTwijfel() {
   return `<h3>Een van jullie vond het leuk</h3>` + V.map(v => {
     const ikJa = S.votes[v.naam] === 1;
     const knop = ikJa ? "" : `<button data-ja="${v.naam}" class="btn" style="padding:6px 10px;font-size:13px">toch ja</button>`;
-    return `<div class="rij"><span class="n">${v.naam}<small style="display:block;font-size:12px;font-weight:400;color:var(--muted)">♥ ${v.ja.join(", ")} · ✕ ${v.nee.join(", ")}</small></span>${knop}</div>`;
+    return `<div class="rij"><span class="n" data-info="${v.naam}">${v.naam}<small style="display:block;font-size:12px;font-weight:400;color:var(--muted)">♥ ${v.ja.join(", ")} · ✕ ${v.nee.join(", ")}</small></span>${knop}</div>`;
   }).join("") + `<div class="uitleg" style="margin:10px 4px">Zeg je hier toch ja, dan is het een match. Ben jij degene die ja zei, dan is het aan de ander.</div>`;
 }
 function renderMatches() {
   const L = $("#mlist");
   if (!S.matches.length) { L.innerHTML = `<div class="leeg">Nog geen matches.<br>Een match ontstaat als jullie allebei ja zeggen.</div>` + renderTwijfel(); koppel(L); return; }
   L.innerHTML = `<h3>${S.matches.length} ${S.matches.length === 1 ? "match" : "matches"}, meeste hartjes bovenaan</h3>` + S.matches.map((m, i) =>
-    `<div class="rij"><span class="nr">${i + 1}</span><span class="n">${m.naam}</span>
+    `<div class="rij"><span class="nr">${i + 1}</span><span class="n" data-info="${m.naam}">${m.naam}</span>
      <span class="h">${m.hartjes ? "♥ " + m.hartjes : ""}</span>
      <button data-h="${m.naam}" title="Hartje">♡</button><button data-x="${m.naam}" title="Weg">✕</button></div>`).join("") +
-    `<div class="uitleg" style="margin:10px 4px">Hartjes geven jullie samen, ook als een match tussendoor terugkomt. Zo zie je welke namen blijven hangen.</div>` + renderTwijfel();
+    `<div class="uitleg" style="margin:10px 4px">Tik op een naam voor de betekenis. Hartjes geven jullie samen, ook als een match tussendoor terugkomt. Zo zie je welke namen blijven hangen.</div>` + renderTwijfel();
   koppel(L);
 }
 function koppel(L) {
+  L.querySelectorAll("[data-info]").forEach(el => el.onclick = () => toonInfo(el.dataset.info));
   L.querySelectorAll("[data-h]").forEach(b => b.onclick = async () => { const r = await api("api/heart", { naam: b.dataset.h }); S.matches = r.matches; renderMatches(); });
   L.querySelectorAll("[data-x]").forEach(b => b.onclick = async () => {
     if (!confirm(`${b.dataset.x} uit de matches halen? Dan zet je hem op nee.`)) return;
@@ -502,6 +540,7 @@ $("#n-add").onclick = async () => {
   save(); bouw(); toast(naam + " toegevoegd");
 };
 
+$("#info").addEventListener("click", e => { if (e.target.id === "info") $("#info").classList.remove("on"); });
 // ---------- tabs ----------
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
