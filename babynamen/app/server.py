@@ -145,6 +145,15 @@ class H(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(n) or b"{}")
 
     def do_GET(self):
+        if self.path.startswith("/api/raw"):  # tijdelijk: bronpagina bekijken voor de parser
+            naam = self.path.split("naam=")[-1]
+            req = urllib.request.Request("https://nvb.meertens.knaw.nl/verklaring/naam/" + naam,
+                                         headers={"User-Agent": "Mozilla/5.0 babynamen-ha"})
+            try:
+                html = urllib.request.urlopen(req, timeout=10).read()
+            except Exception as e:
+                html = str(e).encode()
+            return self.send(200, html, "text/plain")
         uid = self.guard()
         if not uid:
             return
