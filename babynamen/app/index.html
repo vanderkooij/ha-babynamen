@@ -338,7 +338,13 @@ async function betekenis(el) {
   vak.textContent = "Even zoeken...";
   try {
     if (!(naam in betekenisCache)) betekenisCache[naam] = (await api("api/verklaring?naam=" + encodeURIComponent(naam))).tekst;
-    const t = betekenisCache[naam];
+    let t = betekenisCache[naam] || "";
+    if (t.length > 260) {   // lange uitleg inkorten tot hele zinnen
+      const zinnen = t.match(/[^.!?]+[.!?]+(\s|$)/g) || [t];
+      let kort = "";
+      for (const z of zinnen) { if ((kort + z).length > 260 && kort) break; kort += z; }
+      t = kort.trim() + (kort.length < t.length ? " ..." : "");
+    }
     vak.innerHTML = t ? `${t.replace(/</g, "&lt;")}<span class="bron">Nederlandse Voornamenbank, Meertens Instituut</span>` : "Geen uitleg bekend voor deze naam.";
   } catch (e) { vak.textContent = "Kon de betekenis nu niet ophalen."; }
 }
