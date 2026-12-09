@@ -86,6 +86,18 @@ def verschil():
     return list(out.values())
 
 
+def verklaring_met_verwijzing(naam, diepte=0):
+    """Volgt verwijzingen als "Zie Lucas" door naar de uitleg van die naam."""
+    tekst = haal_verklaring(naam)
+    m = re.match(r"Zie (?:ook )?([A-ZÀ-Ý][\wÀ-ÿ'-]+)", tekst)
+    if m and len(tekst) < 80 and diepte < 2 and m.group(1) != naam:
+        doel = m.group(1)
+        verder = verklaring_met_verwijzing(doel, diepte + 1)
+        if verder:
+            return f"Vorm van {doel}. {verder}"
+    return tekst
+
+
 def haal_verklaring(naam):
     """Betekenis van een naam van de Nederlandse Voornamenbank (Meertens), met cache."""
     with lock:
@@ -195,7 +207,7 @@ class H(BaseHTTPRequestHandler):
         if p == "/api/verklaring":
             naam = urllib.parse.unquote(self.path.split("naam=", 1)[-1])
             try:
-                return self.send(200, {"naam": naam, "tekst": haal_verklaring(naam)})
+                return self.send(200, {"naam": naam, "tekst": verklaring_met_verwijzing(naam)})
             except Exception as e:
                 return self.send(502, {"fout": "Meertens niet bereikbaar"})
         self.send(404, {"fout": "niet gevonden"})
