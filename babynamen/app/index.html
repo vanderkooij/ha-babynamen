@@ -88,7 +88,19 @@
   .btn.grijs { background: var(--line); color: var(--ink); }
   .uitleg { color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 6px; }
 
-  /* Match-popup */
+  /* Match op de kaart zelf */
+  .card.feest { border: 3px solid var(--goud); }
+  .feestlaag { position: absolute; inset: 0; border-radius: 23px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: color-mix(in srgb, var(--card) 88%, var(--goud)); animation: feestin .35s ease both; z-index: 2; }
+  .feestlaag .hart { font-size: 64px; color: var(--goud); animation: klop 1s ease-in-out infinite; }
+  .feestlaag .t { color: var(--goud); font-weight: 800; font-size: 20px; letter-spacing: 1.5px; text-transform: uppercase; margin-top: 6px; }
+  .feestlaag .n { font-size: clamp(40px, 12vw, 58px); font-weight: 700; margin-top: 8px; }
+  .feestlaag .sub { color: var(--muted); font-size: 13px; margin-top: 22px; }
+  @keyframes feestin { from { opacity: 0; transform: scale(.92); } }
+  @keyframes klop { 50% { transform: scale(1.15); } }
+  .card.herov { border: 3px solid var(--u); }
+  .card.herov .kop { color: var(--u); }
+  /* Match-popup (oud) */
   #pop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 10; }
   #pop.on { display: flex; animation: in .25s ease; }
   #pop div { background: var(--card); border-radius: 26px; padding: 34px 30px; text-align: center; box-shadow: var(--shadow); max-width: 80%; }
@@ -153,7 +165,7 @@
       <div class="blok">
         <label class="chk"><span>Slim sorteren<small>leert van jouw swipes welke klank, lengte en soort je leuk vindt, en schuift lijkende namen naar voren. Om en om krijg je een naam die de ander al zag en een nieuwe naam</small></span><input type="checkbox" id="f-slim"></label>
         <label class="chk"><span>Uitdunnen<small>na 100 swipes worden de 40% nieuwe namen die het minst op jouw ja's lijken overgeslagen; namen die de ander al zag blijven altijd</small></span><input type="checkbox" id="f-dunnen"></label>
-        <label class="chk"><span>Matches tussendoor terug<small>af en toe, gemiddeld eens per 30 kaarten, en dezelfde match hooguit eens per 3 dagen</small></span><input type="checkbox" id="f-terug"></label>
+        <label class="chk"><span>Matches tussendoor terug<small>pas na 150 swipes en 10 matches, gemiddeld eens per 30 kaarten, dezelfde match hooguit eens per 3 dagen. Na 100 swipes komen ook namen terug die de ander leuk vond en jij niet, elk één keer</small></span><input type="checkbox" id="f-terug"></label>
       </div>
 
       <h3>Achternaam erbij</h3>
@@ -178,7 +190,7 @@
   </section>
 </div>
 
-<div id="pop"><div><div class="t">HET IS EEN MATCH</div><div class="n" id="popn"></div><button class="btn" id="popok">Mooi!</button></div></div>
+
 <div id="toast"></div>
 
 <script>
@@ -272,7 +284,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) verv
 setInterval(ververs, 120000);
 const DRIE_DAGEN = 3 * 24 * 3600 * 1000;
 function volgendeMatch() {
-  if (!F.terug || !S.matches.length) return null;
+  if (!F.terug || S.matches.length < 10 || Object.keys(S.votes).length < 150) return null;
   const nu = Date.now();
   const klaar = S.matches.filter(m => nu - (shownMatch[m.naam] || 0) > DRIE_DAGEN);
   if (!klaar.length) return null;
@@ -287,25 +299,34 @@ let current = null;
 function kaart(item, under) {
   const x = S.names.find(n => n.naam === item.naam) || item;
   const el = document.createElement("div");
-  el.className = "card" + (under ? " under" : "") + (item.terug ? " terug" : "");
+  el.className = "card" + (under ? " under" : "") + (item.terug ? " terug" : "") + (item.heroverweeg ? " herov" : "");
   const achter = item.terug ? (S.settings.achternaam || "").split(",").map(a => a.trim()).filter(Boolean) : [];
   let tags = `<span class="tag ${x.g}">${gLabel[x.g] || ""}</span>`;
   if (x.tijd) tags += `<span class="tag">${tLabel[x.tijd]}</span>`;
   if (x.rang) tags += `<span class="tag">#${x.rang} in ${x.piek}</span>`;
   if (x.aantal) tags += `<span class="tag">${x.aantal.toLocaleString("nl-NL")} naamdragers</span>`;
   el.innerHTML = (item.terug ? `<div class="kop">Jullie match. Nog steeds leuk?</div>` : "") +
+    (item.heroverweeg ? `<div class="kop">${item.door} vond deze leuk. Nog eens overwegen?</div>` : "") +
     `<div class="stempel ja">JA</div><div class="stempel nee">NEE</div>
      <div class="naam">${x.naam}</div>${achter.map(a => `<div class="vol">${x.naam} ${a}</div>`).join("")}
      <div class="tags">${tags}</div><div class="betekenis"></div><div class="tik">tik voor de betekenis</div>`;
   return el;
+}
+function heroverweeg() {
+  if (!F.terug || Object.keys(S.votes).length < 100) return null;
+  const v = (S.verschil || []).find(x => S.votes[x.naam] === -1 && !heroverwogen[x.naam]);
+  return v ? { naam: v.naam, heroverweeg: true, door: v.ja.join(" en ") } : null;
 }
 function render() {
   const st = $("#stack"); st.innerHTML = "";
   if (!current) {
     sinds++;
     let terug = null;
-    if (sinds >= 20 && Math.random() < 0.08) { terug = volgendeMatch(); if (terug) sinds = 0; }
-    current = terug || deck.shift() || volgendeMatch();
+    if (sinds >= 20 && Math.random() < 0.08) {
+      terug = Math.random() < 0.5 ? (volgendeMatch() || heroverweeg()) : (heroverweeg() || volgendeMatch());
+      if (terug) sinds = 0;
+    }
+    current = terug || deck.shift() || heroverweeg() || volgendeMatch();
   }
   if (!current) {
     st.innerHTML = `<div class="leeg">Alles gezien binnen deze filters.<br>Zet in Filters meer aan, of voeg zelf een naam toe.</div>`;
@@ -313,14 +334,14 @@ function render() {
     if (deck[0]) st.appendChild(kaart(deck[0], true));
     const top = kaart(current, false); st.appendChild(top); drag(top);
   }
-  $("#status").textContent = vandaag() ? `Vandaag ${vandaag()} namen bekeken` : "Rechts is ja, links is nee";
+  $("#status").textContent = vandaag() ? `Vandaag ${vandaag()} ${vandaag() === 1 ? "naam" : "namen"} bekeken` : "Rechts is ja, links is nee";
   $("#mcount").textContent = S.matches.length;
 }
 
 // ---------- swipen ----------
 function drag(el) {
   let x0 = 0, y0 = 0, dx = 0, dy = 0, aan = false;
-  el.addEventListener("pointerdown", e => { if (e.target.closest(".betekenis")) return; aan = true; x0 = e.clientX; y0 = e.clientY; el.setPointerCapture(e.pointerId); el.style.transition = "none"; });
+  el.addEventListener("pointerdown", e => { if (bezig || e.target.closest(".betekenis")) return; aan = true; x0 = e.clientX; y0 = e.clientY; el.setPointerCapture(e.pointerId); el.style.transition = "none"; });
   el.addEventListener("pointermove", e => {
     if (!aan) return; dx = e.clientX - x0; dy = e.clientY - y0;
     el.style.transform = `translate(${dx}px, ${dy * .3}px) rotate(${dx / 18}deg)`;
@@ -330,7 +351,7 @@ function drag(el) {
   const los = () => {
     if (!aan) return; aan = false; el.style.transition = "";
     if (Math.abs(dx) < 6 && Math.abs(dy) < 6) { el.style.transform = ""; betekenis(el); return; }
-    if (dx > 90) kies(1); else if (dx < -90) kies(-1);
+    if (dx > 90) kies(1, true); else if (dx < -90) kies(-1, true);
     else { el.style.transform = ""; el.querySelectorAll(".stempel").forEach(s => s.style.opacity = 0); }
     dx = dy = 0;
   };
@@ -355,21 +376,52 @@ function wegvliegen(dir) {
   top.style.transform = `translate(${dir * 600}px, 40px) rotate(${dir * 25}deg)`;
   top.querySelector(dir > 0 ? ".ja" : ".nee").style.opacity = 1;
 }
-async function kies(v) {
-  if (!current) return;
-  const item = current; current = null;
-  wegvliegen(v);
-  setTimeout(render, 180);
+let bezig = false, heroverwogen = {};
+try { heroverwogen = JSON.parse(localStorage.getItem("bn_herov") || "{}"); } catch (e) {}
+async function kies(v, vanDrag) {
+  if (!current || bezig) return;
+  const item = current;
+  const top = $("#stack .card:not(.under)");
   try {
     if (item.terug) {
+      current = null; wegvliegen(v); setTimeout(render, 180);
       shownMatch[item.naam] = Date.now(); save();
       if (v > 0) { const r = await api("api/heart", { naam: item.naam }); S.matches = r.matches; S.hearts[item.naam] = (S.hearts[item.naam] || 0) + 1; toast("Hartje erbij"); }
       else if (confirm(`${item.naam} uit jullie matches halen? Dan zet je hem op nee.`)) { await stem(item.naam, -1); }
       return;
     }
+    if (item.heroverweeg) { heroverwogen[item.naam] = Date.now(); try { localStorage.setItem("bn_herov", JSON.stringify(heroverwogen)); } catch (e) {} }
+    if (v < 0) {
+      current = null; wegvliegen(-1); setTimeout(render, 180);
+      if (!item.heroverweeg) { geschiedenis.push(item.naam); vandaag(1); await stem(item.naam, -1); }
+      return;
+    }
+    // ja: kaart blijft even staan tot de server zegt of het een match is
+    bezig = true;
+    if (top) {
+      if (!vanDrag) { top.style.transform = "translate(40px, 0) rotate(3deg)"; }
+      top.querySelector(".ja").style.opacity = 1;
+    }
     geschiedenis.push(item.naam); vandaag(1);
-    await stem(item.naam, v);
-  } catch (e) { toast("Opslaan mislukt: " + e.message); }
+    const match = await stem(item.naam, 1);
+    if (match && top) await feest(top, item.naam);
+    current = null; wegvliegen(1); setTimeout(render, 180);
+  } catch (e) {
+    toast("Opslaan mislukt: " + e.message);
+    current = null; render();
+  } finally { bezig = false; }
+}
+function feest(top, naam) {
+  return new Promise(klaar => {
+    top.style.transition = "transform .3s ease"; top.style.transform = "none";
+    top.querySelectorAll(".stempel").forEach(x => x.style.opacity = 0);
+    const laag = document.createElement("div"); laag.className = "feestlaag";
+    laag.innerHTML = `<div class="hart">♥</div><div class="t">Het is een match</div><div class="n">${naam}</div><div class="sub">tik om verder te gaan</div>`;
+    top.classList.add("feest"); top.appendChild(laag);
+    let weg = false; const af = () => { if (weg) return; weg = true; klaar(); };
+    laag.addEventListener("pointerdown", e => { e.stopPropagation(); af(); });
+    setTimeout(af, 3000);
+  });
 }
 function vandaag(plus) {
   const k = "bn_dag_" + new Date().toISOString().slice(0, 10);
@@ -380,7 +432,7 @@ async function stem(naam, v) {
   if (v) S.votes[naam] = v; else delete S.votes[naam];
   const r = await api("api/vote", { naam, vote: v });
   S.matches = r.matches; S.verschil = r.verschil; $("#mcount").textContent = S.matches.length;
-  if (r.match) { $("#popn").textContent = naam; $("#pop").classList.add("on"); }
+  return r.match;
 }
 $("#ja").onclick = () => kies(1);
 $("#nee").onclick = () => kies(-1);
@@ -391,7 +443,6 @@ $("#undo").onclick = async () => {
   await stem(naam, 0);
   current = { naam }; render();
 };
-$("#popok").onclick = () => $("#pop").classList.remove("on");
 
 // ---------- matches ----------
 function renderTwijfel() {
@@ -419,7 +470,7 @@ function koppel(L) {
     if (!confirm(`${b.dataset.x} uit de matches halen? Dan zet je hem op nee.`)) return;
     await stem(b.dataset.x, -1); renderMatches();
   });
-  L.querySelectorAll("[data-ja]").forEach(b => b.onclick = async () => { await stem(b.dataset.ja, 1); renderMatches(); });
+  L.querySelectorAll("[data-ja]").forEach(b => b.onclick = async () => { if (await stem(b.dataset.ja, 1)) toast(b.dataset.ja + " is nu een match"); renderMatches(); });
 }
 
 // ---------- filters ----------
