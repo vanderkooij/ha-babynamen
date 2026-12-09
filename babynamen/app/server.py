@@ -9,6 +9,9 @@ import os
 import sqlite3
 import threading
 import time
+import html as htmllib
+import re
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -38,6 +41,7 @@ CREATE TABLE IF NOT EXISTS hearts (
 CREATE TABLE IF NOT EXISTS custom (
   naam TEXT PRIMARY KEY, g TEXT, door TEXT, ts REAL);
 CREATE TABLE IF NOT EXISTS settings (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS verklaring (naam TEXT PRIMARY KEY, tekst TEXT, ts REAL);
 """)
 db.commit()
 
@@ -80,6 +84,27 @@ def verschil():
         if vote == 1:
             e["ja_ids"].append(uid)
     return list(out.values())
+
+
+def haal_verklaring(naam):
+    """Betekenis van een naam van de Nederlandse Voornamenbank (Meertens), met cache."""
+    with lock:
+        r = db.execute("SELECT tekst FROM verklaring WHERE naam=?", (naam,)).fetchone()
+    if r:
+        return r[0]
+    url = "https://nvb.meertens.knaw.nl/verklaring/naam/" + urllib.parse.quote(naam)
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 babynamen-ha"})
+    page = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", "replace")
+    tekst = ""
+    m = re.search(r'<div class="title">Verklaring</div>(.*?)<div id="namestem"', page, re.S)
+    if m:
+        tekst = re.sub(r"<[^>]+>", " ", m.group(1))
+        tekst = re.sub(r"\s+", " ", htmllib.unescape(tekst)).strip()
+        tekst = re.sub(r"\s+([.,;:)])", r"\1", tekst)
+    with lock:
+        db.execute("INSERT OR REPLACE INTO verklaring VALUES(?,?,?)", (naam, tekst, time.time()))
+        db.commit()
+    return tekst
 
 
 def push_ha(new_match=None):
@@ -145,15 +170,6 @@ class H(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(n) or b"{}")
 
     def do_GET(self):
-        if self.path.startswith("/api/raw"):  # tijdelijk: bronpagina bekijken voor de parser
-            naam = self.path.split("naam=")[-1]
-            req = urllib.request.Request("https://nvb.meertens.knaw.nl/verklaring/naam/" + naam,
-                                         headers={"User-Agent": "Mozilla/5.0 babynamen-ha"})
-            try:
-                html = urllib.request.urlopen(req, timeout=10).read()
-            except Exception as e:
-                html = str(e).encode()
-            return self.send(200, html, "text/plain")
         uid = self.guard()
         if not uid:
             return
@@ -176,6 +192,12 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ik": me, "names": all_names(), "votes": votes, "hearts": hearts,
                                        "matches": matches(), "anderen": others, "settings": settings,
                                        "anderGezien": gezien, "verschil": verschil()})
+        if p == "/api/verklaring":
+            naam = urllib.parse.unquote(self.path.split("naam=", 1)[-1])
+            try:
+                return self.send(200, {"naam": naam, "tekst": haal_verklaring(naam)})
+            except Exception as e:
+                return self.send(502, {"fout": "Meertens niet bereikbaar"})
         self.send(404, {"fout": "niet gevonden"})
 
     def do_POST(self):
