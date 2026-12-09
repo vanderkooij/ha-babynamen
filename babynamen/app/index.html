@@ -141,7 +141,8 @@
 
       <h3>Volgorde</h3>
       <div class="blok">
-        <label class="chk"><span>Slim sorteren<small>leert van jouw swipes welke klank, lengte en tijdperk je leuk vindt, en schuift lijkende namen naar voren</small></span><input type="checkbox" id="f-slim"></label>
+        <label class="chk"><span>Slim sorteren<small>leert van jouw swipes welke klank, lengte en soort je leuk vindt, en schuift lijkende namen naar voren. Om en om krijg je een naam die de ander al zag en een nieuwe naam</small></span><input type="checkbox" id="f-slim"></label>
+        <label class="chk"><span>Uitdunnen<small>na 100 swipes worden de 40% nieuwe namen die het minst op jouw ja's lijken overgeslagen; namen die de ander al zag blijven altijd</small></span><input type="checkbox" id="f-dunnen"></label>
         <label class="chk"><span>Matches tussendoor terug<small>ongeveer elke 8e kaart een match, om te kijken of hij blijft hangen</small></span><input type="checkbox" id="f-terug"></label>
       </div>
 
@@ -177,7 +178,7 @@ const geschiedenis = [];          // voor de terug-knop
 let deck = [], sinds = 0, shownMatch = {};
 
 // ---------- opslag per toestel (filters) ----------
-const DEF = { g: "alle", tijd: ["modern", "jaren80-00", "bekend", "zeldzaam", "eigen"], len: 14, begin: "", eind: "", slim: true, terug: true };
+const DEF = { g: "alle", tijd: ["modern", "jaren80-00", "bekend", "zeldzaam", "eigen"], len: 14, begin: "", eind: "", slim: true, terug: true, dunnen: true };
 let F = { ...DEF };
 try { F = { ...DEF, ...JSON.parse(localStorage.getItem("bn_filters") || "{}") }; } catch (e) {}
 try { shownMatch = JSON.parse(localStorage.getItem("bn_shown") || "{}"); } catch (e) {}
@@ -230,15 +231,35 @@ function past(x) {
   if (eind.some(e => n.endsWith(e))) return false;
   return true;
 }
+// Twee rijen: namen die de ander al zag (alleen die kunnen een match worden)
+// en nieuwe namen. Die worden om en om getoond, zodat jullie naar elkaar toe swipen.
+let uitgedund = 0;
 function bouw() {
   const open = S.names.filter(x => !S.votes[x.naam] && past(x));
   const M = model();
   const slim = F.slim && M.tot >= 15;
   for (const x of open) x._k = (slim ? score(x, M) : 0) + Math.random() * (slim ? 1.2 : 1);
   open.sort((a, b) => b._k - a._k);
-  deck = open;
+  const ander = new Set(S.anderGezien || []);
+  const A = open.filter(x => ander.has(x.naam));
+  let B = open.filter(x => !ander.has(x.naam));
+  uitgedund = 0;
+  if (F.dunnen && M.tot >= 100 && B.length > 50) {   // onderste 40% van de nieuwe namen overslaan
+    const hou = Math.ceil(B.length * 0.6); uitgedund = B.length - hou; B = B.slice(0, hou);
+  }
+  deck = [];
+  while (A.length || B.length) { if (A.length) deck.push(A.shift()); if (B.length) deck.push(B.shift()); }
   render();
 }
+async function ververs() {
+  try {
+    const r = await api("api/state");
+    S.anderGezien = r.anderGezien; S.matches = r.matches; S.anderen = r.anderen;
+    const keep = current; bouw(); if (keep) { deck = deck.filter(x => x.naam !== keep.naam); current = keep; render(); }
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) ververs(); });
+setInterval(ververs, 120000);
 function volgendeMatch() {
   if (!F.terug || !S.matches.length) return null;
   const m = [...S.matches].sort((a, b) => (shownMatch[a.naam] || 0) - (shownMatch[b.naam] || 0))[0];
@@ -363,7 +384,7 @@ function filtersInvullen() {
   document.querySelectorAll("[data-t]").forEach(c => c.checked = F.tijd.includes(c.dataset.t));
   $("#f-len").value = F.len; $("#lenv").textContent = F.len;
   $("#f-begin").value = F.begin; $("#f-eind").value = F.eind;
-  $("#f-slim").checked = F.slim; $("#f-terug").checked = F.terug;
+  $("#f-slim").checked = F.slim; $("#f-dunnen").checked = F.dunnen; $("#f-terug").checked = F.terug;
   $("#f-achter").value = S.settings.achternaam || "";
 }
 const wijzig = () => { save(); current = current && current.terug ? current : null; bouw(); };
@@ -374,6 +395,7 @@ $("#f-len").onchange = wijzig;
 $("#f-begin").onchange = e => { F.begin = e.target.value; wijzig(); };
 $("#f-eind").onchange = e => { F.eind = e.target.value; wijzig(); };
 $("#f-slim").onchange = e => { F.slim = e.target.checked; wijzig(); };
+$("#f-dunnen").onchange = e => { F.dunnen = e.target.checked; wijzig(); };
 $("#f-terug").onchange = e => { F.terug = e.target.checked; save(); };
 $("#f-achter").onchange = async e => { S.settings.achternaam = e.target.value; await api("api/settings", { achternaam: e.target.value }); render(); };
 let nieuwG = "u";

@@ -145,8 +145,12 @@ class H(BaseHTTPRequestHandler):
                     "SELECT u.naam, COUNT(v.naam) FROM users u LEFT JOIN votes v ON v.user_id=u.id "
                     "WHERE u.id != ? GROUP BY u.id", (uid,)).fetchall()]
                 settings = dict(db.execute("SELECT k, v FROM settings").fetchall())
+                # Namen die een ander al zag (ja of nee, de keuze zelf blijft geheim)
+                gezien = [r[0] for r in db.execute(
+                    "SELECT DISTINCT naam FROM votes WHERE user_id != ?", (uid,)).fetchall()]
                 return self.send(200, {"ik": me, "names": all_names(), "votes": votes, "hearts": hearts,
-                                       "matches": matches(), "anderen": others, "settings": settings})
+                                       "matches": matches(), "anderen": others, "settings": settings,
+                                       "anderGezien": gezien})
         self.send(404, {"fout": "niet gevonden"})
 
     def do_POST(self):
