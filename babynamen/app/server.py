@@ -204,6 +204,21 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ik": me, "names": all_names(), "votes": votes, "hearts": hearts,
                                        "matches": matches(), "anderen": others, "settings": settings,
                                        "anderGezien": gezien, "verschil": verschil()})
+        if p == "/api/scan":  # tijdelijk: uitleg van alle top 100-namen ophalen en patronen bekijken
+            def scan():
+                for n in BASE_NAMES:
+                    if n.get("rang"):
+                        try:
+                            haal_verklaring(n["naam"])
+                        except Exception as e:
+                            print("scan", n["naam"], e, flush=True)
+                        time.sleep(1)
+            if "start" in self.path:
+                threading.Thread(target=scan, daemon=True).start()
+            with lock:
+                rows = db.execute("SELECT naam, tekst FROM verklaring").fetchall()
+            kort = [[n, t] for n, t in rows if len(t) < 90]
+            return self.send(200, {"klaar": len(rows), "kort": kort})
         if p == "/api/verklaring":
             naam = urllib.parse.unquote(self.path.split("naam=", 1)[-1])
             try:

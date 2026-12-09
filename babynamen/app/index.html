@@ -45,9 +45,13 @@
   .stempel.ja { left: 24px; color: var(--ja); transform: rotate(-12deg); }
   .stempel.nee { right: 24px; color: var(--nee); transform: rotate(12deg); }
   .card.terug { border: 3px solid var(--goud); }
-  .card .betekenis { margin-top: 20px; font-size: 15px; line-height: 1.45; color: var(--ink); text-align: center; max-width: 92%; }
+  .card .betekenis { margin-top: 20px; font-size: 15px; line-height: 1.45; color: var(--ink); text-align: center; max-width: 92%;
+ }
+  .card .betekenis .tekst { max-height: 28vh; overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
+  .card .betekenis:empty { display: none; }
+  .card .betekenis a { color: var(--m); }
   .card .tik { position: absolute; bottom: 18px; font-size: 12px; color: var(--muted); }
-  .card .bron { display: block; margin-top: 6px; font-size: 11px; color: var(--muted); }
+  .card .bron { display: block; margin-top: 8px; font-size: 11px; color: var(--muted); }
   .card .kop { position: absolute; top: 22px; color: var(--goud); font-weight: 700; font-size: 15px; }
   .leeg { text-align: center; color: var(--muted); padding: 60px 20px; font-size: 16px; line-height: 1.5; }
   .knoppen { display: flex; justify-content: center; align-items: flex-start; gap: 18px; padding: 16px 0 18px; }
@@ -314,7 +318,7 @@ function render() {
 // ---------- swipen ----------
 function drag(el) {
   let x0 = 0, y0 = 0, dx = 0, dy = 0, aan = false;
-  el.addEventListener("pointerdown", e => { aan = true; x0 = e.clientX; y0 = e.clientY; el.setPointerCapture(e.pointerId); el.style.transition = "none"; });
+  el.addEventListener("pointerdown", e => { if (e.target.closest(".betekenis")) return; aan = true; x0 = e.clientX; y0 = e.clientY; el.setPointerCapture(e.pointerId); el.style.transition = "none"; });
   el.addEventListener("pointermove", e => {
     if (!aan) return; dx = e.clientX - x0; dy = e.clientY - y0;
     el.style.transform = `translate(${dx}px, ${dy * .3}px) rotate(${dx / 18}deg)`;
@@ -338,14 +342,10 @@ async function betekenis(el) {
   vak.textContent = "Even zoeken...";
   try {
     if (!(naam in betekenisCache)) betekenisCache[naam] = (await api("api/verklaring?naam=" + encodeURIComponent(naam))).tekst;
-    let t = betekenisCache[naam] || "";
-    if (t.length > 260) {   // lange uitleg inkorten tot hele zinnen
-      const zinnen = t.match(/[^.!?]+[.!?]+(\s|$)/g) || [t];
-      let kort = "";
-      for (const z of zinnen) { if ((kort + z).length > 260 && kort) break; kort += z; }
-      t = kort.trim() + (kort.length < t.length ? " ..." : "");
-    }
-    vak.innerHTML = t ? `${t.replace(/</g, "&lt;")}<span class="bron">Nederlandse Voornamenbank, Meertens Instituut</span>` : "Geen uitleg bekend voor deze naam.";
+    const t = betekenisCache[naam] || "";
+    const url = "https://nvb.meertens.knaw.nl/verklaring/naam/" + encodeURIComponent(naam);
+    vak.innerHTML = `<div class="tekst">${t ? t.replace(/</g, "&lt;") : "Geen uitleg bekend voor deze naam."}</div>` +
+      `<a class="bron" href="${url}" target="_blank" rel="noopener">Nederlandse Voornamenbank, Meertens Instituut ↗</a>`;
   } catch (e) { vak.textContent = "Kon de betekenis nu niet ophalen."; }
 }
 function wegvliegen(dir) {
