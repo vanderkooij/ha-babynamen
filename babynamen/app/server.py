@@ -45,6 +45,12 @@ CREATE TABLE IF NOT EXISTS verklaring (naam TEXT PRIMARY KEY, tekst TEXT, ts REA
 """)
 db.commit()
 
+PARSER_VERSIE = "2"
+if (db.execute("SELECT v FROM settings WHERE k='parser'").fetchone() or [None])[0] != PARSER_VERSIE:
+    db.execute("DELETE FROM verklaring")
+    db.execute("INSERT OR REPLACE INTO settings VALUES('parser', ?)", (PARSER_VERSIE,))
+    db.commit()
+
 with open(os.path.join(APP, "names.json"), encoding="utf-8") as f:
     BASE_NAMES = json.load(f)
 
@@ -87,15 +93,18 @@ def verschil():
 
 
 def verklaring_met_verwijzing(naam, diepte=0):
-    """Volgt verwijzingen als "Zie Lucas" door naar de uitleg van die naam."""
+    """Volgt "Zie Lucas" door: eigen opmerking blijft staan, uitleg van Lucas komt erachter."""
     tekst = haal_verklaring(naam)
-    m = re.match(r"Zie (?:ook )?([A-ZÀ-Ý][\wÀ-ÿ'-]+)", tekst)
-    if m and len(tekst) < 80 and diepte < 2 and m.group(1) != naam:
-        doel = m.group(1)
-        verder = verklaring_met_verwijzing(doel, diepte + 1)
-        if verder:
-            return f"Vorm van {doel}. {verder}"
-    return tekst
+    m = re.match(r"Zie (?:ook )?([A-ZÀ-Ý][\wÀ-ÿ'-]+)\.?\s*", tekst)
+    if not m or diepte >= 2 or m.group(1) == naam:
+        return tekst
+    doel, rest = m.group(1), tekst[m.end():].strip()
+    verder = verklaring_met_verwijzing(doel, diepte + 1)
+    if not verder:
+        return tekst
+    if rest:
+        return f"{rest} Over {doel}: {verder}"
+    return f"Vorm van {doel}. {verder}"
 
 
 def haal_verklaring(naam):
@@ -110,7 +119,8 @@ def haal_verklaring(naam):
     tekst = ""
     m = re.search(r'<div class="title">Verklaring</div>(.*?)<div id="namestem"', page, re.S)
     if m:
-        tekst = re.sub(r"<[^>]+>", " ", m.group(1))
+        tekst = re.sub(r"</?(a|b|i|em|strong|span)\b[^>]*>", "", m.group(1))
+        tekst = re.sub(r"<[^>]+>", " ", tekst)
         tekst = re.sub(r"\s+", " ", htmllib.unescape(tekst)).strip()
         tekst = re.sub(r"\s+([.,;:)])", r"\1", tekst)
     with lock:
@@ -204,21 +214,6 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ik": me, "names": all_names(), "votes": votes, "hearts": hearts,
                                        "matches": matches(), "anderen": others, "settings": settings,
                                        "anderGezien": gezien, "verschil": verschil()})
-        if p == "/api/scan":  # tijdelijk: uitleg van alle top 100-namen ophalen en patronen bekijken
-            def scan():
-                for n in BASE_NAMES:
-                    if n.get("rang"):
-                        try:
-                            haal_verklaring(n["naam"])
-                        except Exception as e:
-                            print("scan", n["naam"], e, flush=True)
-                        time.sleep(1)
-            if "start" in self.path:
-                threading.Thread(target=scan, daemon=True).start()
-            with lock:
-                rows = db.execute("SELECT naam, tekst FROM verklaring").fetchall()
-            kort = [[n, t] for n, t in rows if len(t) < 90]
-            return self.send(200, {"klaar": len(rows), "kort": kort})
         if p == "/api/verklaring":
             naam = urllib.parse.unquote(self.path.split("naam=", 1)[-1])
             try:
