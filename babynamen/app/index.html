@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Babynamen</title>
+<style>
+  :root {
+    --bg: #FBF7F2; --card: #FFFFFF; --ink: #2B2B2B; --muted: #8A8580; --line: #ECE5DC;
+    --ja: #3E9B6E; --nee: #D2574B; --goud: #D4A84B; --m: #4A7FB0; --v: #C0668A; --u: #8A7BB8;
+    --shadow: 0 10px 30px rgba(60, 40, 20, .12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #1C1B1A; --card: #2A2826; --ink: #F1EDE8; --muted: #A39D96; --line: #3A3733;
+            --shadow: 0 10px 30px rgba(0,0,0,.4); }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; }
+  #app { display: flex; flex-direction: column; height: 100%; max-width: 520px; margin: 0 auto; }
+  nav { display: flex; gap: 4px; padding: 10px 12px 6px; }
+  nav button { flex: 1; border: 0; background: transparent; color: var(--muted); font-size: 15px;
+    font-weight: 600; padding: 10px 0; border-radius: 12px; }
+  nav button.on { background: var(--card); color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  nav .badge { background: var(--goud); color: #fff; border-radius: 10px; padding: 1px 7px; font-size: 12px; margin-left: 4px; }
+  .view { flex: 1; display: none; flex-direction: column; min-height: 0; }
+  .view.on { display: flex; }
+  .status { text-align: center; color: var(--muted); font-size: 13px; padding: 2px 12px 8px; }
+
+  /* Swipen */
+  #stack { position: relative; flex: 1; margin: 6px 18px 0; min-height: 300px; }
+  .card { position: absolute; inset: 0; background: var(--card); border-radius: 26px; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
+    touch-action: none; user-select: none; transition: transform .25s ease; will-change: transform; }
+  .card.under { transform: scale(.95) translateY(14px); opacity: .7; }
+  .card .naam { font-size: clamp(40px, 13vw, 64px); font-weight: 700; letter-spacing: -.5px; text-align: center; line-height: 1.05; }
+  .card .vol { margin-top: 10px; color: var(--muted); font-size: 17px; text-align: center; }
+  .card .tags { margin-top: 22px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .tag { font-size: 13px; padding: 5px 11px; border-radius: 20px; background: var(--line); color: var(--ink); }
+  .tag.m { background: color-mix(in srgb, var(--m) 18%, transparent); color: var(--m); }
+  .tag.v { background: color-mix(in srgb, var(--v) 18%, transparent); color: var(--v); }
+  .tag.u { background: color-mix(in srgb, var(--u) 18%, transparent); color: var(--u); }
+  .card .stempel { position: absolute; top: 28px; font-size: 26px; font-weight: 800; padding: 4px 14px;
+    border: 4px solid; border-radius: 10px; opacity: 0; }
+  .stempel.ja { left: 24px; color: var(--ja); transform: rotate(-12deg); }
+  .stempel.nee { right: 24px; color: var(--nee); transform: rotate(12deg); }
+  .card.terug { border: 3px solid var(--goud); }
+  .card .kop { position: absolute; top: 22px; color: var(--goud); font-weight: 700; font-size: 15px; }
+  .leeg { text-align: center; color: var(--muted); padding: 60px 20px; font-size: 16px; line-height: 1.5; }
+  .knoppen { display: flex; justify-content: center; align-items: center; gap: 22px; padding: 18px 0 22px; }
+  .rond { border: 0; border-radius: 50%; background: var(--card); box-shadow: var(--shadow); display: grid; place-items: center; }
+  .rond.groot { width: 72px; height: 72px; font-size: 30px; }
+  .rond.klein { width: 50px; height: 50px; font-size: 20px; color: var(--muted); }
+  #nee { color: var(--nee); } #ja { color: var(--ja); }
+
+  /* Lijsten en formulieren */
+  .scroll { overflow-y: auto; padding: 4px 16px 30px; -webkit-overflow-scrolling: touch; }
+  .rij { display: flex; align-items: center; gap: 12px; background: var(--card); border-radius: 16px; padding: 14px 16px; margin-bottom: 8px; }
+  .rij .n { font-size: 19px; font-weight: 650; flex: 1; }
+  .rij .h { color: var(--nee); font-size: 15px; min-width: 42px; text-align: right; }
+  .rij button { border: 0; background: transparent; color: var(--muted); font-size: 18px; padding: 4px 6px; }
+  .rij .nr { color: var(--goud); font-weight: 700; width: 22px; }
+  h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 20px 4px 8px; }
+  .blok { background: var(--card); border-radius: 16px; padding: 14px 16px; margin-bottom: 8px; }
+  .seg { display: flex; background: var(--line); border-radius: 12px; padding: 3px; }
+  .seg button { flex: 1; border: 0; background: transparent; padding: 9px 0; border-radius: 10px; font-size: 14px; color: var(--ink); }
+  .seg button.on { background: var(--card); font-weight: 650; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .chk { display: flex; align-items: center; justify-content: space-between; padding: 8px 0; font-size: 15px; }
+  .chk + .chk { border-top: 1px solid var(--line); }
+  .chk small { color: var(--muted); display: block; font-size: 12px; }
+  input[type=text] { width: 100%; font-size: 16px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--bg); color: var(--ink); }
+  input[type=range] { width: 100%; accent-color: var(--ja); }
+  input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--ja); }
+  .rijtje { display: flex; gap: 8px; margin-top: 8px; }
+  .btn { border: 0; border-radius: 10px; padding: 10px 14px; background: var(--ja); color: #fff; font-size: 15px; font-weight: 600; }
+  .btn.grijs { background: var(--line); color: var(--ink); }
+  .uitleg { color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 6px; }
+
+  /* Match-popup */
+  #pop { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 10; }
+  #pop.on { display: flex; animation: in .25s ease; }
+  #pop div { background: var(--card); border-radius: 26px; padding: 34px 30px; text-align: center; box-shadow: var(--shadow); max-width: 80%; }
+  #pop .t { color: var(--goud); font-weight: 800; font-size: 22px; letter-spacing: 1px; }
+  #pop .n { font-size: 46px; font-weight: 700; margin: 10px 0 18px; }
+  @keyframes in { from { opacity: 0; transform: scale(.9); } }
+  #toast { position: fixed; bottom: 110px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+    padding: 9px 16px; border-radius: 20px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <nav>
+    <button data-v="swipe" class="on">Swipen</button>
+    <button data-v="matches">Matches<span class="badge" id="mcount">0</span></button>
+    <button data-v="filters">Filters</button>
+  </nav>
+
+  <section class="view on" id="v-swipe">
+    <div class="status" id="status">Laden...</div>
+    <div id="stack"></div>
+    <div class="knoppen">
+      <button class="rond klein" id="undo" title="Terug">↶</button>
+      <button class="rond groot" id="nee" title="Nee">✕</button>
+      <button class="rond groot" id="ja" title="Ja">♥</button>
+      <button class="rond klein" id="skip" title="Later">⤼</button>
+    </div>
+  </section>
+
+  <section class="view" id="v-matches">
+    <div class="scroll" id="mlist"></div>
+  </section>
+
+  <section class="view" id="v-filters">
+    <div class="scroll">
+      <h3>Geslacht</h3>
+      <div class="seg" id="f-g">
+        <button data-g="m">Jongen</button><button data-g="alle">Beide</button><button data-g="v">Meisje</button>
+      </div>
+
+      <h3>Soort naam</h3>
+      <div class="blok">
+        <label class="chk"><span>Top 100, modern<small>populair vanaf 2008</small></span><input type="checkbox" data-t="modern"></label>
+        <label class="chk"><span>Top 100, jaren 80 tot 00<small>bijv. Jeroen, Sanne, Bas</small></span><input type="checkbox" data-t="jaren80-00"></label>
+        <label class="chk"><span>Top 100, klassiek<small>bijv. Hendrik, Wilhelmina, Gerritdina</small></span><input type="checkbox" data-t="klassiek"></label>
+        <label class="chk"><span>Bekend, maar geen top 100<small>meer dan 1000 mensen heten zo, bijv. Ype, Toine, Malika</small></span><input type="checkbox" data-t="bekend"></label>
+        <label class="chk"><span>Zeldzaam<small>200 tot 1000 mensen heten zo, bijv. Hazel, Ewan, Marilou</small></span><input type="checkbox" data-t="zeldzaam"></label>
+        <label class="chk"><span>Zelf toegevoegd</span><input type="checkbox" data-t="eigen"></label>
+      </div>
+
+      <h3>Lengte en klank</h3>
+      <div class="blok">
+        <div class="chk" style="display:block"><span>Maximaal <b id="lenv"></b> letters</span>
+          <input type="range" id="f-len" min="2" max="14"></div>
+        <div style="margin-top:8px">Begint met (leeg = alles)</div>
+        <input type="text" id="f-begin" placeholder="bijv. L, M, J" autocomplete="off">
+        <div style="margin-top:10px">Verberg namen die eindigen op</div>
+        <input type="text" id="f-eind" placeholder="bijv. us, ina, je" autocomplete="off">
+      </div>
+
+      <h3>Volgorde</h3>
+      <div class="blok">
+        <label class="chk"><span>Slim sorteren<small>leert van jouw swipes welke klank, lengte en tijdperk je leuk vindt, en schuift lijkende namen naar voren</small></span><input type="checkbox" id="f-slim"></label>
+        <label class="chk"><span>Matches tussendoor terug<small>ongeveer elke 8e kaart een match, om te kijken of hij blijft hangen</small></span><input type="checkbox" id="f-terug"></label>
+      </div>
+
+      <h3>Achternaam erbij</h3>
+      <div class="blok">
+        <input type="text" id="f-achter" placeholder="bijv. van der Kooij" autocomplete="off">
+        <div class="uitleg">Toont de naam voluit op de kaart. Geldt voor jullie allebei.</div>
+      </div>
+
+      <h3>Naam toevoegen</h3>
+      <div class="blok">
+        <input type="text" id="n-naam" placeholder="Naam die niet in de lijst staat" autocomplete="off">
+        <div class="rijtje">
+          <div class="seg" id="n-g" style="flex:1"><button data-g="m">Jongen</button><button data-g="u" class="on">Beide</button><button data-g="v">Meisje</button></div>
+          <button class="btn" id="n-add">Voeg toe</button>
+        </div>
+        <div class="uitleg">Komt bij jullie allebei in de stapel.</div>
+      </div>
+
+      <h3>Bron</h3>
+      <div class="uitleg" style="margin:0 4px">Nederlandse Voornamenbank (Meertens Instituut): de top 100 per jaar van 1925 tot 2022, aangevuld met alle namen die minstens 200 mensen in Nederland dragen. Samen ruim 6000 namen. Je ziet nooit wat de ander heeft geswipet, alleen de matches.</div>
+    </div>
+  </section>
+</div>
+
+<div id="pop"><div><div class="t">HET IS EEN MATCH</div><div class="n" id="popn"></div><button class="btn" id="popok">Mooi!</button></div></div>
+<div id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const S = { names: [], votes: {}, hearts: {}, matches: [], anderen: [], settings: {}, ik: "" };
+const geschiedenis = [];          // voor de terug-knop
+let deck = [], sinds = 0, shownMatch = {};
+
+// ---------- opslag per toestel (filters) ----------
+const DEF = { g: "alle", tijd: ["modern", "jaren80-00", "bekend", "zeldzaam", "eigen"], len: 14, begin: "", eind: "", slim: true, terug: true };
+let F = { ...DEF };
+try { F = { ...DEF, ...JSON.parse(localStorage.getItem("bn_filters") || "{}") }; } catch (e) {}
+try { shownMatch = JSON.parse(localStorage.getItem("bn_shown") || "{}"); } catch (e) {}
+const save = () => { try { localStorage.setItem("bn_filters", JSON.stringify(F)); localStorage.setItem("bn_shown", JSON.stringify(shownMatch)); } catch (e) {} };
+
+// ---------- api ----------
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).fout || r.status);
+  return r.json();
+}
+function toast(t) { const el = $("#toast"); el.textContent = t; el.style.opacity = 1; clearTimeout(el._t); el._t = setTimeout(() => el.style.opacity = 0, 1600); }
+
+// ---------- lerend sorteren ----------
+const lenBucket = n => n.length <= 3 ? "3" : n.length <= 4 ? "4" : n.length <= 5 ? "5" : n.length <= 7 ? "6-7" : "8+";
+const feats = x => {
+  const n = x.naam.toLowerCase();
+  return ["t:" + x.tijd, "l:" + lenBucket(n), "e:" + n.slice(-1), "e2:" + n.slice(-2), "b:" + n[0],
+          "k:" + (n.match(/[aeiouyëéïöü]/g) || []).length];
+};
+function model() {
+  const cnt = {}; let ja = 0, tot = 0;
+  for (const x of S.names) {
+    const v = S.votes[x.naam]; if (!v) continue;
+    tot++; if (v > 0) ja++;
+    for (const f of feats(x)) { const c = cnt[f] || (cnt[f] = [0, 0]); c[1]++; if (v > 0) c[0]++; }
+  }
+  const base = (ja + 1) / (tot + 2);
+  return { cnt, base, tot };
+}
+function score(x, M) {
+  let s = 0;
+  for (const f of feats(x)) {
+    const c = M.cnt[f]; if (!c) continue;
+    const rate = (c[0] + 2 * M.base) / (c[1] + 2);   // gladgestreken naar het gemiddelde
+    s += Math.log(rate / M.base);
+  }
+  return s;
+}
+
+// ---------- stapel bouwen ----------
+function past(x) {
+  if (F.g !== "alle" && x.g !== F.g && x.g !== "u") return false;
+  if (!F.tijd.includes(x.tijd)) return false;
+  if (x.naam.length > F.len) return false;
+  const n = x.naam.toLowerCase();
+  const begin = F.begin.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+  if (begin.length && !begin.some(b => n.startsWith(b))) return false;
+  const eind = F.eind.split(",").map(s => s.trim().toLowerCase()).filter(Boolean);
+  if (eind.some(e => n.endsWith(e))) return false;
+  return true;
+}
+function bouw() {
+  const open = S.names.filter(x => !S.votes[x.naam] && past(x));
+  const M = model();
+  const slim = F.slim && M.tot >= 15;
+  for (const x of open) x._k = (slim ? score(x, M) : 0) + Math.random() * (slim ? 1.2 : 1);
+  open.sort((a, b) => b._k - a._k);
+  deck = open;
+  render();
+}
+function volgendeMatch() {
+  if (!F.terug || !S.matches.length) return null;
+  const m = [...S.matches].sort((a, b) => (shownMatch[a.naam] || 0) - (shownMatch[b.naam] || 0))[0];
+  return m ? { naam: m.naam, terug: true } : null;
+}
+
+// ---------- kaarten tekenen ----------
+const gLabel = { m: "jongen", v: "meisje", u: "jongen of meisje" };
+const tLabel = { modern: "modern", "jaren80-00": "jaren 80 tot 00", klassiek: "klassiek", bekend: "buiten de top 100", zeldzaam: "zeldzaam", eigen: "zelf toegevoegd" };
+let current = null;
+function kaart(item, under) {
+  const x = S.names.find(n => n.naam === item.naam) || item;
+  const el = document.createElement("div");
+  el.className = "card" + (under ? " under" : "") + (item.terug ? " terug" : "");
+  const achter = (S.settings.achternaam || "").trim();
+  let tags = `<span class="tag ${x.g}">${gLabel[x.g] || ""}</span>`;
+  if (x.tijd) tags += `<span class="tag">${tLabel[x.tijd]}</span>`;
+  if (x.rang) tags += `<span class="tag">#${x.rang} in ${x.piek}</span>`;
+  if (x.aantal) tags += `<span class="tag">${x.aantal.toLocaleString("nl-NL")} naamdragers</span>`;
+  el.innerHTML = (item.terug ? `<div class="kop">Jullie match. Nog steeds leuk?</div>` : "") +
+    `<div class="stempel ja">JA</div><div class="stempel nee">NEE</div>
+     <div class="naam">${x.naam}</div>${achter ? `<div class="vol">${x.naam} ${achter}</div>` : ""}
+     <div class="tags">${tags}</div>`;
+  return el;
+}
+function render() {
+  const st = $("#stack"); st.innerHTML = "";
+  if (!current) {
+    sinds++;
+    current = (sinds % 8 === 0 && volgendeMatch()) || deck.shift() || volgendeMatch();
+  }
+  if (!current) {
+    st.innerHTML = `<div class="leeg">Alles gezien binnen deze filters.<br>Zet in Filters meer aan, of voeg zelf een naam toe.</div>`;
+  } else {
+    if (deck[0]) st.appendChild(kaart(deck[0], true));
+    const top = kaart(current, false); st.appendChild(top); drag(top);
+  }
+  const totaal = S.names.length, ik = Object.keys(S.votes).length;
+  const ander = S.anderen.map(a => `${a.naam}: ${a.gedaan}`).join(", ");
+  $("#status").textContent = `Jij: ${ik} van ${totaal} gedaan` + (ander ? ` · ${ander}` : "") + ` · nog ${deck.length + (current && !current.terug ? 1 : 0)} in filter`;
+  $("#mcount").textContent = S.matches.length;
+}
+
+// ---------- swipen ----------
+function drag(el) {
+  let x0 = 0, y0 = 0, dx = 0, dy = 0, aan = false;
+  el.addEventListener("pointerdown", e => { aan = true; x0 = e.clientX; y0 = e.clientY; el.setPointerCapture(e.pointerId); el.style.transition = "none"; });
+  el.addEventListener("pointermove", e => {
+    if (!aan) return; dx = e.clientX - x0; dy = e.clientY - y0;
+    el.style.transform = `translate(${dx}px, ${dy * .3}px) rotate(${dx / 18}deg)`;
+    el.querySelector(".ja").style.opacity = Math.max(0, dx / 90);
+    el.querySelector(".nee").style.opacity = Math.max(0, -dx / 90);
+  });
+  const los = () => {
+    if (!aan) return; aan = false; el.style.transition = "";
+    if (dx > 90) kies(1); else if (dx < -90) kies(-1);
+    else { el.style.transform = ""; el.querySelectorAll(".stempel").forEach(s => s.style.opacity = 0); }
+    dx = dy = 0;
+  };
+  el.addEventListener("pointerup", los); el.addEventListener("pointercancel", los);
+}
+function wegvliegen(dir) {
+  const top = $("#stack .card:not(.under)"); if (!top) return;
+  top.style.transform = `translate(${dir * 600}px, 40px) rotate(${dir * 25}deg)`;
+  top.querySelector(dir > 0 ? ".ja" : ".nee").style.opacity = 1;
+}
+async function kies(v) {
+  if (!current) return;
+  const item = current; current = null;
+  wegvliegen(v);
+  setTimeout(render, 180);
+  try {
+    if (item.terug) {
+      shownMatch[item.naam] = Date.now(); save();
+      if (v > 0) { const r = await api("api/heart", { naam: item.naam }); S.matches = r.matches; S.hearts[item.naam] = (S.hearts[item.naam] || 0) + 1; toast("Hartje erbij"); }
+      else if (confirm(`${item.naam} uit jullie matches halen? Dan zet je hem op nee.`)) { await stem(item.naam, -1); }
+      return;
+    }
+    geschiedenis.push(item.naam);
+    await stem(item.naam, v);
+  } catch (e) { toast("Opslaan mislukt: " + e.message); }
+}
+async function stem(naam, v) {
+  if (v) S.votes[naam] = v; else delete S.votes[naam];
+  const r = await api("api/vote", { naam, vote: v });
+  S.matches = r.matches; $("#mcount").textContent = S.matches.length;
+  if (r.match) { $("#popn").textContent = naam; $("#pop").classList.add("on"); }
+}
+$("#ja").onclick = () => kies(1);
+$("#nee").onclick = () => kies(-1);
+$("#skip").onclick = () => { if (current && !current.terug) deck.push(current); current = null; render(); };
+$("#undo").onclick = async () => {
+  const naam = geschiedenis.pop(); if (!naam) return toast("Niets om terug te zetten");
+  if (current && !current.terug) deck.unshift(current);
+  await stem(naam, 0);
+  current = { naam }; render();
+};
+$("#popok").onclick = () => $("#pop").classList.remove("on");
+
+// ---------- matches ----------
+function renderMatches() {
+  const L = $("#mlist");
+  if (!S.matches.length) { L.innerHTML = `<div class="leeg">Nog geen matches.<br>Een match ontstaat als jullie allebei ja zeggen.</div>`; return; }
+  L.innerHTML = `<h3>${S.matches.length} ${S.matches.length === 1 ? "match" : "matches"}, meeste hartjes bovenaan</h3>` + S.matches.map((m, i) =>
+    `<div class="rij"><span class="nr">${i + 1}</span><span class="n">${m.naam}</span>
+     <span class="h">${m.hartjes ? "♥ " + m.hartjes : ""}</span>
+     <button data-h="${m.naam}" title="Hartje">♡</button><button data-x="${m.naam}" title="Weg">✕</button></div>`).join("") +
+    `<div class="uitleg" style="margin:10px 4px">Hartjes geven jullie samen, ook als een match tussendoor terugkomt. Zo zie je welke namen blijven hangen.</div>`;
+  L.querySelectorAll("[data-h]").forEach(b => b.onclick = async () => { const r = await api("api/heart", { naam: b.dataset.h }); S.matches = r.matches; renderMatches(); });
+  L.querySelectorAll("[data-x]").forEach(b => b.onclick = async () => {
+    if (!confirm(`${b.dataset.x} uit de matches halen? Dan zet je hem op nee.`)) return;
+    await stem(b.dataset.x, -1); renderMatches();
+  });
+}
+
+// ---------- filters ----------
+function filtersInvullen() {
+  document.querySelectorAll("#f-g button").forEach(b => b.classList.toggle("on", b.dataset.g === F.g));
+  document.querySelectorAll("[data-t]").forEach(c => c.checked = F.tijd.includes(c.dataset.t));
+  $("#f-len").value = F.len; $("#lenv").textContent = F.len;
+  $("#f-begin").value = F.begin; $("#f-eind").value = F.eind;
+  $("#f-slim").checked = F.slim; $("#f-terug").checked = F.terug;
+  $("#f-achter").value = S.settings.achternaam || "";
+}
+const wijzig = () => { save(); current = current && current.terug ? current : null; bouw(); };
+document.querySelectorAll("#f-g button").forEach(b => b.onclick = () => { F.g = b.dataset.g; filtersInvullen(); wijzig(); });
+document.querySelectorAll("[data-t]").forEach(c => c.onchange = () => { F.tijd = [...document.querySelectorAll("[data-t]:checked")].map(x => x.dataset.t); wijzig(); });
+$("#f-len").oninput = e => { F.len = +e.target.value; $("#lenv").textContent = F.len; };
+$("#f-len").onchange = wijzig;
+$("#f-begin").onchange = e => { F.begin = e.target.value; wijzig(); };
+$("#f-eind").onchange = e => { F.eind = e.target.value; wijzig(); };
+$("#f-slim").onchange = e => { F.slim = e.target.checked; wijzig(); };
+$("#f-terug").onchange = e => { F.terug = e.target.checked; save(); };
+$("#f-achter").onchange = async e => { S.settings.achternaam = e.target.value; await api("api/settings", { achternaam: e.target.value }); render(); };
+let nieuwG = "u";
+document.querySelectorAll("#n-g button").forEach(b => b.onclick = () => { nieuwG = b.dataset.g; document.querySelectorAll("#n-g button").forEach(x => x.classList.toggle("on", x === b)); });
+$("#n-add").onclick = async () => {
+  const naam = $("#n-naam").value.trim(); if (!naam) return;
+  const r = await api("api/custom", { naam, g: nieuwG }); S.names = r.names; $("#n-naam").value = "";
+  if (!F.tijd.includes("eigen")) { F.tijd.push("eigen"); filtersInvullen(); }
+  save(); bouw(); toast(naam + " toegevoegd");
+};
+
+// ---------- tabs ----------
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("on", v.id === "v-" + b.dataset.v));
+  if (b.dataset.v === "matches") renderMatches();
+});
+
+// ---------- start ----------
+(async () => {
+  try { Object.assign(S, await api("api/state")); filtersInvullen(); bouw(); }
+  catch (e) { $("#status").textContent = "Kon niet laden: " + e.message; }
+})();
+</script>
+</body>
+</html>
