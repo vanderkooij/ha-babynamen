@@ -194,7 +194,7 @@
           <div class="seg" id="n-g" style="flex:1"><button data-g="m">Jongen</button><button data-g="u" class="on">Beide</button><button data-g="v">Meisje</button></div>
           <button class="btn" id="n-add">Voeg toe</button>
         </div>
-        <div class="uitleg">Komt bij jullie allebei in de stapel.</div>
+        <div class="uitleg">Een naam die je toevoegt staat voor jou meteen op ja, en komt bij de ander vooraan in de stapel. Staat hij al in de lijst, dan zie je dat eerst.</div>
       </div>
 
       <h3>Bron</h3>
@@ -283,7 +283,10 @@ function bouw() {
   if (F.dunnen && M.tot >= 100 && B.length > 50) {   // onderste 40% van de nieuwe namen overslaan
     const hou = Math.ceil(B.length * 0.6); uitgedund = B.length - hou; B = B.slice(0, hou);
   }
-  deck = [];
+  const vanAnder = S.names.filter(x => x.door && x.door !== S.ikId && !S.votes[x.naam]);
+  const voor = new Set(vanAnder.map(x => x.naam));
+  deck = [...vanAnder];
+  for (const q of [A, B]) for (let i = q.length - 1; i >= 0; i--) if (voor.has(q[i].naam)) q.splice(i, 1);
   while (A.length || B.length) { if (A.length) deck.push(A.shift()); if (B.length) deck.push(B.shift()); }
   render();
 }
@@ -308,7 +311,7 @@ function volgendeMatch() {
 
 // ---------- kaarten tekenen ----------
 const gLabel = { m: "jongen", v: "meisje", u: "jongen of meisje" };
-const tLabel = { modern: "modern", "jaren80-00": "jaren 80 tot 00", klassiek: "klassiek", bekend: "buiten de top 100", zeldzaam: "zeldzaam", eigen: "zelf toegevoegd" };
+const tLabel = { modern: "modern", "jaren80-00": "jaren 80 tot 00", klassiek: "klassiek", bekend: "buiten de top 100", zeldzaam: "zeldzaam", eigen: "toegevoegd" };
 let current = null;
 function tagsHTML(x) {
   let tags = `<span class="tag ${x.g}">${gLabel[x.g] || ""}</span>`;
@@ -372,7 +375,8 @@ function render() {
     if (deck[0]) st.appendChild(kaart(deck[0], true));
     const top = kaart(current, false); st.appendChild(top); drag(top);
   }
-  $("#status").textContent = vandaag() ? `Vandaag ${vandaag()} ${vandaag() === 1 ? "naam" : "namen"} bekeken` : "Rechts is ja, links is nee";
+  const totaal = Object.keys(S.votes).length;
+  $("#status").textContent = totaal ? `Vandaag ${vandaag()} · in totaal ${totaal} bekeken` : "Rechts is ja, links is nee";
   $("#mcount").textContent = S.matches.length;
 }
 
@@ -487,9 +491,10 @@ function renderTwijfel() {
   if (!V.length) return "";
   return `<h3>Een van jullie vond het leuk</h3>` + V.map(v => {
     const ikJa = S.votes[v.naam] === 1;
-    const knop = ikJa ? "" : `<button data-ja="${v.naam}" class="btn" style="padding:6px 10px;font-size:13px">toch ja</button>`;
+    const knop = ikJa ? `<button data-nee="${v.naam}" class="btn" style="padding:6px 10px;font-size:13px;background:var(--line);color:var(--ink)">toch nee</button>`
+                      : `<button data-ja="${v.naam}" class="btn" style="padding:6px 10px;font-size:13px">toch ja</button>`;
     return `<div class="rij"><span class="n" data-info="${v.naam}">${v.naam}<small style="display:block;font-size:12px;font-weight:400;color:var(--muted)">♥ ${v.ja.join(", ")} · ✕ ${v.nee.join(", ")}</small></span>${knop}</div>`;
-  }).join("") + `<div class="uitleg" style="margin:10px 4px">Zeg je hier toch ja, dan is het een match. Ben jij degene die ja zei, dan is het aan de ander.</div>`;
+  }).join("") + `<div class="uitleg" style="margin:10px 4px">Zeg je hier toch ja, dan is het een match. Vond jij hem leuk maar nu niet meer, tik dan op toch nee.</div>`;
 }
 function renderMatches() {
   const L = $("#mlist");
@@ -508,6 +513,7 @@ function koppel(L) {
     if (!confirm(`${b.dataset.x} uit de matches halen? Dan zet je hem op nee.`)) return;
     await stem(b.dataset.x, -1); renderMatches();
   });
+  L.querySelectorAll("[data-nee]").forEach(b => b.onclick = async () => { await stem(b.dataset.nee, -1); toast(b.dataset.nee + " staat nu op nee"); renderMatches(); });
   L.querySelectorAll("[data-ja]").forEach(b => b.onclick = async () => { if (await stem(b.dataset.ja, 1)) toast(b.dataset.ja + " is nu een match"); renderMatches(); });
 }
 
@@ -533,11 +539,22 @@ $("#f-terug").onchange = e => { F.terug = e.target.checked; save(); };
 $("#f-achter").onchange = async e => { S.settings.achternaam = e.target.value; await api("api/settings", { achternaam: e.target.value }); render(); };
 let nieuwG = "u";
 document.querySelectorAll("#n-g button").forEach(b => b.onclick = () => { nieuwG = b.dataset.g; document.querySelectorAll("#n-g button").forEach(x => x.classList.toggle("on", x === b)); });
+const kaal = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/(.)\1+/g, "$1").replace(/ph/g, "f").replace(/[yij]+$/, "i").replace(/h$/, "");
 $("#n-add").onclick = async () => {
   const naam = $("#n-naam").value.trim(); if (!naam) return;
-  const r = await api("api/custom", { naam, g: nieuwG }); S.names = r.names; $("#n-naam").value = "";
-  if (!F.tijd.includes("eigen")) { F.tijd.push("eigen"); filtersInvullen(); }
-  save(); bouw(); toast(naam + " toegevoegd");
+  const exact = S.names.find(x => x.naam.toLowerCase() === naam.toLowerCase());
+  if (!exact) {
+    const lijkt = S.names.filter(x => kaal(x.naam) === kaal(naam)).map(x => x.naam);
+    if (lijkt.length && !confirm(`Er staat al ${lijkt.join(", ")} in de lijst. Toch ${naam} los toevoegen?`)) return;
+  }
+  try {
+    const r = await api("api/custom", { naam, g: nieuwG });
+    S.names = r.names; S.matches = r.matches; S.verschil = r.verschil; S.votes[r.naam] = 1;
+    $("#n-naam").value = "";
+    toast(r.match ? `${r.naam} is meteen een match` : r.bestond ? `${r.naam} stond er al in, nu op ja gezet` : `${r.naam} toegevoegd en op ja gezet`);
+    deck = deck.filter(x => x.naam !== r.naam); if (current && current.naam === r.naam) current = null;
+    bouw();
+  } catch (e) { toast("Toevoegen mislukt: " + e.message); }
 };
 
 $("#info").addEventListener("click", e => { if (e.target.id === "info") $("#info").classList.remove("on"); });

@@ -56,11 +56,14 @@ with open(os.path.join(APP, "names.json"), encoding="utf-8") as f:
 
 
 def all_names():
-    rows = db.execute("SELECT naam, g FROM custom").fetchall()
+    rows = db.execute("SELECT naam, g, door FROM custom").fetchall()
     base = {n["naam"] for n in BASE_NAMES}
-    extra = [{"naam": n, "g": g, "tijd": "eigen", "piek": None, "rang": None, "jaren": [], "eigen": True}
-             for n, g in rows if n not in base]
-    return BASE_NAMES + extra
+    extra = [{"naam": n, "g": g, "tijd": "eigen", "piek": None, "rang": None, "eigen": True, "door": door}
+             for n, g, door in rows if n not in base]
+    # bestaande namen die iemand via "toevoegen" voorstelde: ook bij de ander vooraan
+    voorgesteld = {n: door for n, g, door in rows if n in base}
+    basis = [{**n, "door": voorgesteld[n["naam"]]} if n["naam"] in voorgesteld else n for n in BASE_NAMES]
+    return basis + extra
 
 
 def matches():
@@ -211,7 +214,7 @@ class H(BaseHTTPRequestHandler):
                 # Namen die een ander al zag (ja of nee, de keuze zelf blijft geheim)
                 gezien = [r[0] for r in db.execute(
                     "SELECT DISTINCT naam FROM votes WHERE user_id != ?", (uid,)).fetchall()]
-                return self.send(200, {"ik": me, "names": all_names(), "votes": votes, "hearts": hearts,
+                return self.send(200, {"ik": me, "ikId": uid, "names": all_names(), "votes": votes, "hearts": hearts,
                                        "matches": matches(), "anderen": others, "settings": settings,
                                        "anderGezien": gezien, "verschil": verschil()})
         if p == "/api/verklaring":
@@ -253,9 +256,20 @@ class H(BaseHTTPRequestHandler):
                 if not naam:
                     return self.send(400, {"fout": "lege naam"})
                 naam = naam[0].upper() + naam[1:]
-                db.execute("INSERT OR IGNORE INTO custom VALUES(?,?,?,?)", (naam, b.get("g", "u"), uid, time.time()))
+                bestaand = {n["naam"].lower(): n["naam"] for n in all_names()}
+                bestond = naam.lower() in bestaand
+                naam = bestaand.get(naam.lower(), naam)
+                if True:  # ook bestaande namen bijhouden als voorstel
+                    db.execute("INSERT OR IGNORE INTO custom VALUES(?,?,?,?)", (naam, b.get("g", "u"), uid, time.time()))
+                # wie een naam toevoegt, vindt hem leuk
+                before = {m["naam"] for m in matches()}
+                db.execute("INSERT INTO votes VALUES(?,?,?,?) ON CONFLICT(user_id, naam) "
+                           "DO UPDATE SET vote=excluded.vote, ts=excluded.ts", (uid, naam, 1, time.time()))
                 db.commit()
-                res = {"names": all_names()}
+                if naam in {m["naam"] for m in matches()} - before:
+                    new_match = naam
+                res = {"names": all_names(), "naam": naam, "bestond": bestond,
+                       "matches": matches(), "verschil": verschil(), "match": new_match is not None}
             elif p == "/api/settings":
                 for k, v in b.items():
                     db.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, str(v)))
@@ -264,7 +278,7 @@ class H(BaseHTTPRequestHandler):
             else:
                 return self.send(404, {"fout": "niet gevonden"})
         self.send(200, res)
-        if p in ("/api/vote", "/api/heart"):
+        if p in ("/api/vote", "/api/heart", "/api/custom"):
             threading.Thread(target=push_ha, args=(new_match,), daemon=True).start()
 
 
