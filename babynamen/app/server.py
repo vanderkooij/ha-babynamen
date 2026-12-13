@@ -217,6 +217,16 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ik": me, "ikId": uid, "names": all_names(), "votes": votes, "hearts": hearts,
                                        "matches": matches(), "anderen": others, "settings": settings,
                                        "anderGezien": gezien, "verschil": verschil()})
+        if p == "/api/diag":  # tijdelijk: wie voegde wat toe en wie stemde wat
+            with lock:
+                users = dict(db.execute("SELECT id, naam FROM users").fetchall())
+                cust = db.execute("SELECT naam, door, ts FROM custom").fetchall()
+                out = []
+                for naam, door, ts in cust:
+                    vs = db.execute("SELECT user_id, vote, ts FROM votes WHERE naam=?", (naam,)).fetchall()
+                    out.append({"naam": naam, "door": users.get(door, door), "toegevoegd": ts,
+                                "stemmen": [[users.get(u, u), v, t] for u, v, t in vs]})
+            return self.send(200, out)
         if p == "/api/verklaring":
             naam = urllib.parse.unquote(self.path.split("naam=", 1)[-1])
             try:
