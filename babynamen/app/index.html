@@ -294,11 +294,12 @@ async function ververs() {
   try {
     const r = await api("api/state");
     S.anderGezien = r.anderGezien; S.matches = r.matches; S.verschil = r.verschil; S.anderen = r.anderen;
+    S.names = r.names; S.ikId = r.ikId; S.settings = r.settings;
     const keep = current; bouw(); if (keep) { deck = deck.filter(x => x.naam !== keep.naam); current = keep; render(); }
   } catch (e) {}
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) ververs(); });
-setInterval(ververs, 120000);
+setInterval(ververs, 60000);
 const DRIE_DAGEN = 3 * 24 * 3600 * 1000;
 function volgendeMatch() {
   if (!F.terug || S.matches.length < 10 || Object.keys(S.votes).length < 150) return null;
