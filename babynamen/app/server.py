@@ -51,6 +51,14 @@ if (db.execute("SELECT v FROM settings WHERE k='parser'").fetchone() or [None])[
     db.execute("INSERT OR REPLACE INTO settings VALUES('parser', ?)", (PARSER_VERSIE,))
     db.commit()
 
+# Wie een naam toevoegt, vindt hem leuk. Herstel dat voor namen die eerder zijn
+# toegevoegd: geen stem, of een oudere stem dan het toevoegen, wordt ja.
+for naam, door, ts in db.execute("SELECT naam, door, ts FROM custom").fetchall():
+    r = db.execute("SELECT vote, ts FROM votes WHERE user_id=? AND naam=?", (door, naam)).fetchone()
+    if r is None or (r[0] != 1 and r[1] < ts):
+        db.execute("INSERT OR REPLACE INTO votes VALUES(?,?,?,?)", (door, naam, 1, ts))
+db.commit()
+
 with open(os.path.join(APP, "names.json"), encoding="utf-8") as f:
     BASE_NAMES = json.load(f)
 
@@ -214,19 +222,10 @@ class H(BaseHTTPRequestHandler):
                 # Namen die een ander al zag (ja of nee, de keuze zelf blijft geheim)
                 gezien = [r[0] for r in db.execute(
                     "SELECT DISTINCT naam FROM votes WHERE user_id != ?", (uid,)).fetchall()]
-                return self.send(200, {"ik": me, "ikId": uid, "names": all_names(), "votes": votes, "hearts": hearts,
+                gebruikers = dict(db.execute("SELECT id, naam FROM users").fetchall())
+                return self.send(200, {"ik": me, "ikId": uid, "gebruikers": gebruikers, "names": all_names(), "votes": votes, "hearts": hearts,
                                        "matches": matches(), "anderen": others, "settings": settings,
                                        "anderGezien": gezien, "verschil": verschil()})
-        if p == "/api/diag":  # tijdelijk: wie voegde wat toe en wie stemde wat
-            with lock:
-                users = dict(db.execute("SELECT id, naam FROM users").fetchall())
-                cust = db.execute("SELECT naam, door, ts FROM custom").fetchall()
-                out = []
-                for naam, door, ts in cust:
-                    vs = db.execute("SELECT user_id, vote, ts FROM votes WHERE naam=?", (naam,)).fetchall()
-                    out.append({"naam": naam, "door": users.get(door, door), "toegevoegd": ts,
-                                "stemmen": [[users.get(u, u), v, t] for u, v, t in vs]})
-            return self.send(200, out)
         if p == "/api/verklaring":
             naam = urllib.parse.unquote(self.path.split("naam=", 1)[-1])
             try:

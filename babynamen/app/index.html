@@ -284,8 +284,11 @@ function bouw() {
     const hou = Math.ceil(B.length * 0.6); uitgedund = B.length - hou; B = B.slice(0, hou);
   }
   const vanAnder = S.names.filter(x => x.door && x.door !== S.ikId && !S.votes[x.naam]);
+  // voorgesteld door de ander terwijl jij al nee zei: één keer opnieuw voorleggen
+  const opnieuw = S.names.filter(x => x.door && x.door !== S.ikId && S.votes[x.naam] === -1 && !heroverwogen[x.naam])
+    .map(x => ({ naam: x.naam, heroverweeg: true, door: (S.gebruikers || {})[x.door] || "De ander", voorstel: true }));
   const voor = new Set(vanAnder.map(x => x.naam));
-  deck = [...vanAnder];
+  deck = [...opnieuw, ...vanAnder];
   for (const q of [A, B]) for (let i = q.length - 1; i >= 0; i--) if (voor.has(q[i].naam)) q.splice(i, 1);
   while (A.length || B.length) { if (A.length) deck.push(A.shift()); if (B.length) deck.push(B.shift()); }
   render();
@@ -294,7 +297,7 @@ async function ververs() {
   try {
     const r = await api("api/state");
     S.anderGezien = r.anderGezien; S.matches = r.matches; S.verschil = r.verschil; S.anderen = r.anderen;
-    S.names = r.names; S.ikId = r.ikId; S.settings = r.settings;
+    S.names = r.names; S.ikId = r.ikId; S.settings = r.settings; S.gebruikers = r.gebruikers;
     const keep = current; bouw(); if (keep) { deck = deck.filter(x => x.naam !== keep.naam); current = keep; render(); }
   } catch (e) {}
 }
@@ -348,7 +351,7 @@ function kaart(item, under) {
   const tags = tagsHTML(x);
 
   el.innerHTML = (item.terug ? `<div class="kop">Jullie match. Nog steeds leuk?</div>` : "") +
-    (item.heroverweeg ? `<div class="kop">${item.door} vond deze leuk. Nog eens overwegen?</div>` : "") +
+    (item.heroverweeg ? `<div class="kop">${item.door} ${item.voorstel ? "stelt deze voor" : "vond deze leuk"}. Nog eens overwegen?</div>` : "") +
     `<div class="stempel ja">JA</div><div class="stempel nee">NEE</div>
      <div class="naam">${x.naam}</div>${achter.map(a => `<div class="vol">${x.naam} ${a}</div>`).join("")}
      <div class="tags">${tags}</div><div class="betekenis"></div><div class="tik">tik voor de betekenis</div>`;
